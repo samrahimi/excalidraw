@@ -5,14 +5,15 @@
  *
  * Houses two tabs:
  *  - "Diagram"  → the Excalidraw editor (dynamically imported, client-side only)
- *  - "Preview"  → an iframe that renders the LLM-generated HTML
+ *  - "Preview"  → an iframe pointing at the agent's running web server
  *
- * Excalidraw is loaded lazily (ssr: false) so it never runs on the server.
+ * The preview tab accepts a `previewUrl` (a localhost URL where the agent's
+ * generated site is served) rather than an HTML string.  This lets the agent
+ * build a real server instead of a single-file blob.
  */
 
 import dynamic from "next/dynamic";
 
-// Use loose types to stay compatible with both npm 0.17.x and workspace 0.18.x
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ExcalidrawImperativeAPI = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -48,7 +49,8 @@ export type Tab = "diagram" | "preview";
 interface Props {
   activeTab: Tab;
   onTabChange: (tab: Tab) => void;
-  htmlPreview: string;
+  /** URL of the agent's running web server (e.g. http://localhost:3100). */
+  previewUrl: string;
   onAPIReady: (api: ExcalidrawImperativeAPI) => void;
   onCanvasChange: (
     elements: readonly ExcalidrawElement[],
@@ -61,7 +63,7 @@ interface Props {
 export default function CanvasPanel({
   activeTab,
   onTabChange,
-  htmlPreview,
+  previewUrl,
   onAPIReady,
   onCanvasChange,
   onGenerateCode,
@@ -69,7 +71,7 @@ export default function CanvasPanel({
 }: Props) {
   return (
     <div className="flex flex-col h-full bg-white">
-      {/* Tab bar + Generate Code button */}
+      {/* Tab bar + Build button */}
       <div className="flex items-center justify-between border-b border-gray-200 px-4 py-2 bg-white flex-shrink-0">
         <div className="flex gap-1">
           <TabButton
@@ -81,7 +83,7 @@ export default function CanvasPanel({
             label="Preview"
             active={activeTab === "preview"}
             onClick={() => onTabChange("preview")}
-            badge={!!htmlPreview}
+            badge={!!previewUrl}
           />
         </div>
 
@@ -92,7 +94,7 @@ export default function CanvasPanel({
                      bg-indigo-600 hover:bg-indigo-700 text-white
                      disabled:bg-indigo-300 disabled:cursor-not-allowed
                      transition-colors"
-          title="Generate a working HTML app from the current canvas"
+          title="Ask the agent to build a website from the current canvas"
         >
           {isGeneratingCode ? (
             <svg
@@ -119,15 +121,15 @@ export default function CanvasPanel({
               />
             </svg>
           )}
-          Generate Code
+          Build Site
         </button>
       </div>
 
       {/* Panel content */}
       <div className="flex-1 relative overflow-hidden">
         {/*
-         * Diagram tab — always mounted in the DOM so Excalidraw state is
-         * preserved when the user switches to Preview and back.
+         * Diagram tab — always mounted so Excalidraw state is preserved
+         * when switching to Preview and back.
          */}
         <div
           className={`absolute inset-0 ${
@@ -143,13 +145,71 @@ export default function CanvasPanel({
             activeTab === "preview" ? "flex" : "hidden"
           } flex-col`}
         >
-          {htmlPreview ? (
-            <iframe
-              srcDoc={htmlPreview}
-              className="flex-1 w-full border-0"
-              sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups"
-              title="Generated app preview"
-            />
+          {previewUrl ? (
+            <>
+              {/* URL bar */}
+              <div className="flex items-center gap-2 px-3 py-1.5 bg-gray-50 border-b border-gray-200 flex-shrink-0">
+                <svg
+                  className="w-3.5 h-3.5 text-gray-400 flex-shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <circle cx="12" cy="12" r="10" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"
+                  />
+                </svg>
+                <a
+                  href={previewUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs text-indigo-600 hover:underline truncate font-mono"
+                >
+                  {previewUrl}
+                </a>
+                <button
+                  onClick={() => {
+                    // Force-reload the iframe by briefly clearing and re-setting the src
+                    const iframe = document.getElementById(
+                      "preview-iframe",
+                    ) as HTMLIFrameElement | null;
+                    if (iframe) {
+                      const src = iframe.src;
+                      iframe.src = "";
+                      setTimeout(() => {
+                        iframe.src = src;
+                      }, 50);
+                    }
+                  }}
+                  className="ml-auto flex-shrink-0 text-gray-400 hover:text-gray-600"
+                  title="Reload preview"
+                >
+                  <svg
+                    className="w-3.5 h-3.5"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                    />
+                  </svg>
+                </button>
+              </div>
+              <iframe
+                id="preview-iframe"
+                src={previewUrl}
+                className="flex-1 w-full border-0"
+                title="Agent-generated preview"
+              />
+            </>
           ) : (
             <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-3">
               <svg
@@ -165,12 +225,11 @@ export default function CanvasPanel({
                   d="M17.25 6.75 22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3-4.5 16.5"
                 />
               </svg>
-              <p className="text-sm font-medium text-gray-500">
-                No preview yet
-              </p>
+              <p className="text-sm font-medium text-gray-500">No preview yet</p>
               <p className="text-xs text-gray-400 max-w-xs text-center">
-                Click <strong>Generate Code</strong> or ask the AI to generate a
-                web app from your diagram.
+                Click <strong>Build Site</strong> or ask the agent to implement
+                the design. The live preview will appear here once the server
+                starts.
               </p>
             </div>
           )}

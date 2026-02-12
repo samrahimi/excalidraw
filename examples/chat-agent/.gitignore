@@ -5,3 +5,13 @@ node_modules/
 build/
 dist/
 public/fonts/
+
+# Python backend
+python-backend/venv/
+python-backend/__pycache__/
+python-backend/*.pyc
+**/__pycache__/
+*.pyc
+
+# TypeScript
+tsconfig.tsbuildinfo

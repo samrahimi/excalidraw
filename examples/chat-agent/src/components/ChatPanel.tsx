@@ -5,28 +5,30 @@ import { useEffect, useRef, useState } from "react";
 import ChatMessage from "./ChatMessage";
 
 import type { Message } from "@/types";
+import type { WsStatus } from "./ChatAgentApp";
 
 interface Props {
   messages: Message[];
   isStreaming: boolean;
+  wsStatus: WsStatus;
   onSendMessage: (text: string) => void;
 }
 
 const STARTER_PROMPTS = [
   "Draw a user authentication flow",
   "Create a microservices architecture diagram",
-  "Sketch a todo app UI wireframe",
+  "Sketch a landing page wireframe for a SaaS app",
   "Design a database schema for a blog",
 ];
 
 export default function ChatPanel({
   messages,
   isStreaming,
+  wsStatus,
   onSendMessage,
 }: Props) {
   const [inputText, setInputText] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   // Auto-scroll to latest message
   useEffect(() => {
@@ -36,15 +38,12 @@ export default function ChatPanel({
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
     const text = inputText.trim();
-    if (!text || isStreaming) {
-      return;
-    }
+    if (!text || isStreaming) return;
     setInputText("");
     onSendMessage(text);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    // Submit on Enter (without Shift)
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSubmit();
@@ -54,10 +53,13 @@ export default function ChatPanel({
   return (
     <div className="flex flex-col h-full bg-gray-50">
       {/* Header */}
-      <div className="px-4 py-3 border-b border-gray-200 bg-white">
-        <h2 className="font-semibold text-gray-800 text-sm">Chat</h2>
+      <div className="px-4 py-3 border-b border-gray-200 bg-white flex-shrink-0">
+        <div className="flex items-center justify-between">
+          <h2 className="font-semibold text-gray-800 text-sm">Agent Chat</h2>
+          <WsStatusBadge status={wsStatus} />
+        </div>
         <p className="text-xs text-gray-500 mt-0.5">
-          Describe your idea — the AI will create diagrams and code
+          Describe your idea — the agent will create diagrams and build your site
         </p>
       </div>
 
@@ -76,10 +78,9 @@ export default function ChatPanel({
       </div>
 
       {/* Input area */}
-      <div className="px-4 py-3 border-t border-gray-200 bg-white">
+      <div className="px-4 py-3 border-t border-gray-200 bg-white flex-shrink-0">
         <form onSubmit={handleSubmit} className="flex items-end gap-2">
           <textarea
-            ref={inputRef}
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -137,7 +138,25 @@ export default function ChatPanel({
   );
 }
 
-/** Shown when there are no messages yet */
+// ── WebSocket status indicator ────────────────────────────────────────────────
+
+function WsStatusBadge({ status }: { status: WsStatus }) {
+  const config = {
+    connected: { color: "bg-emerald-400", label: "Connected" },
+    connecting: { color: "bg-amber-400 animate-pulse", label: "Connecting…" },
+    disconnected: { color: "bg-red-400", label: "Disconnected" },
+  }[status];
+
+  return (
+    <div className="flex items-center gap-1.5" title={`Canvas bridge: ${config.label}`}>
+      <span className={`w-2 h-2 rounded-full ${config.color}`} />
+      <span className="text-xs text-gray-400">{config.label}</span>
+    </div>
+  );
+}
+
+// ── Empty state ───────────────────────────────────────────────────────────────
+
 function EmptyState({ onPromptClick }: { onPromptClick: (p: string) => void }) {
   return (
     <div className="flex flex-col items-center justify-center h-full text-center px-4 py-8">
@@ -158,9 +177,8 @@ function EmptyState({ onPromptClick }: { onPromptClick: (p: string) => void }) {
       </div>
       <h3 className="font-semibold text-gray-700 mb-1">Start with an idea</h3>
       <p className="text-sm text-gray-500 mb-6 max-w-xs">
-        Describe what you want to build and the AI will create a diagram on the
-        canvas. You can refine it through conversation, then generate working
-        code.
+        Describe what you want to build. The agent will create diagrams on the
+        canvas, then implement a working website — all through conversation.
       </p>
       <div className="flex flex-col gap-2 w-full max-w-xs">
         {STARTER_PROMPTS.map((prompt) => (
