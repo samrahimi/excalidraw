@@ -1,0 +1,33 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Excalidraw canvas must fill its container */
+.excalidraw-wrapper {
+  width: 100%;
+  height: 100%;
+}
+
+/* Ensure the Excalidraw component itself fills its wrapper */
+.excalidraw-wrapper .excalidraw {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* Smooth scrolling for chat messages */
+.chat-messages {
+  scroll-behavior: smooth;
+}
+
+/* Blinking cursor for streaming text */
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+.streaming-cursor::after {
+  content: "▋";
+  animation: blink 1s step-end infinite;
+  margin-left: 1px;
+  color: #6366f1;
+}
